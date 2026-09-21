@@ -1,3 +1,6 @@
+import os
+ 
+os.environ.setdefault("AUTH_SECRET_KEY", "test-secret-key-for-pytest")
 import pytest
 #from app.main import app
 from fastapi.testclient import TestClient
