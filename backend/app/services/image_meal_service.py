@@ -3,7 +3,7 @@ from datetime import date, datetime
 from sqlalchemy.orm import Session
 
 from app.ai.food_image_ai import analyze_food_image
-from app.models.meal import Food, Meal, MealImage, MealItem
+from app.models.meal import Food, Meal, MealImage, MealItem, MealCategory
 from app.schemas.image_meal import DetectedFoodResponse
 from app.storage.s3 import saveFile
 from app.services.menu_service import get_meal_category

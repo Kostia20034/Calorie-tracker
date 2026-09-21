@@ -3,12 +3,21 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 from app.core.config import settings
 
-s3_client = boto3.client(
-    "s3",
-    aws_access_key_id=settings.aws_access_key_id,
-    aws_secret_access_key=settings.aws_secret_access_key,
-    region_name=settings.aws_region,
-)
+
+_s3_client = None
+ 
+ 
+def get_s3_client():
+    """Create the S3 client on first use, so the app can start without AWS settings."""
+    global _s3_client
+    if _s3_client is None:
+        _s3_client = boto3.client(
+            "s3",
+            aws_access_key_id=settings.aws_access_key_id,
+            aws_secret_access_key=settings.aws_secret_access_key,
+            region_name=settings.aws_region,
+        )
+    return _s3_client
 
 
 def saveFile(fileBytes: bytes, fileName: str, content_type: str):
@@ -24,7 +33,7 @@ def saveFile(fileBytes: bytes, fileName: str, content_type: str):
     key = f"{uuid.uuid4()}.{extention}"
 
     try:
-        s3_client.put_object(
+        get_s3_client.put_object(
             Bucket=settings.aws_s3_bucket,
             Key=key,
             Body=fileBytes,
@@ -36,7 +45,7 @@ def saveFile(fileBytes: bytes, fileName: str, content_type: str):
 
 
 def getImage(key: str) -> dict:
-    response = s3_client.get_object(
+    response = get_s3_client.get_object(
         Key=key,
         Bucket=settings.aws_s3_bucket,
     )
