@@ -61,7 +61,7 @@ export function Popup({ title, onClose, children }: { title: string; onClose: ()
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.popupBackground} />
-        <View pointerEvents="box-none" style={styles.popupArea}>
+        <View style={styles.popupArea}>
           <ScrollView style={styles.popupCard} contentContainerStyle={styles.popupContent} keyboardShouldPersistTaps="handled">
             <Text style={styles.popupTitle}>{title}</Text>
             {children}

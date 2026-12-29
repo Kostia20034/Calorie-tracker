@@ -70,7 +70,7 @@ export const styles = StyleSheet.create({
 
   // Popup
   popupBackground: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(30, 48, 43, 0.35)' },
-  popupArea: { flex: 1, justifyContent: 'center', padding: 18 },
+  popupArea: { flex: 1, justifyContent: 'center', padding: 18, pointerEvents: 'box-none' }, // lets taps beside the card through
   popupCard: { flexGrow: 0, width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 18 },
   popupContent: { padding: 18, paddingBottom: 8 },
   popupTitle: { color: text, fontSize: 18, fontWeight: '700', marginBottom: 14 },
