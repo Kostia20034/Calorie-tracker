@@ -72,3 +72,24 @@ def test_menu_requires_authentication(client):
     response = client.get("/v1/api/menu", params={"date": "2026-09-06"})
 
     assert response.status_code == 401
+
+
+def test_login_ignores_capitals_and_spaces_in_email(client):
+    account = {"email": " New@Example.com ", "password": "password123"}
+    assert client.post("/v1/api/auth/register", json=account).status_code == 201
+
+    response = client.post(
+        "/v1/api/auth/login",
+        data={"username": "new@EXAMPLE.com ", "password": "password123"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_register_rejects_text_that_is_not_an_email(client):
+    response = client.post(
+        "/v1/api/auth/register",
+        json={"email": "not-an-email", "password": "password123"},
+    )
+
+    assert response.status_code == 422

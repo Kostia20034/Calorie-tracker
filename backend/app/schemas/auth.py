@@ -1,21 +1,31 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# Saved without spaces around it and in small letters, so typing it slightly
+# differently later still finds the same account.
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    ),
+]
 
 
 class RegisterRequest(BaseModel):
-    email: str
+    email: Email
     password: str = Field(min_length=8)
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: str
     calorie_goal: float
     protein_goal: float
     carbs_goal: float
     fat_goal: float
-
-    class Config:
-        from_attributes = True
 
 
 class TokenResponse(BaseModel):
