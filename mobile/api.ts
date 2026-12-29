@@ -1,334 +1,131 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 // Hosted, the app and the API share one address, so this stays empty.
 // For local development it is set in .env.development.
-const API_BASE_URL = `${process.env.EXPO_PUBLIC_API_URL ?? ''}/v1/api`;
-
-async function getApiError(response: Response, fallback: string): Promise<string> {
-  try {
-    const body: { detail?: string } = await response.json();
-    return body.detail || fallback;
-  } catch {
-    return fallback;
-  }
-}
+const API_URL = `${process.env.EXPO_PUBLIC_API_URL ?? ''}/v1/api`;
+const TOKEN_KEY = 'calorie-tracker-token';
 
 export type MealCategory = 'breakfast' | 'lunch' | 'dinner';
-
-export type MenuItem = {
+export type Nutrition = { calories: number; protein: number; carbs: number; fat: number };
+export type FoodValues = Nutrition & { name: string; serving_size_grams: number };
+export type Food = FoodValues & { id: number };
+export type MenuItem = Nutrition & {
   id: number;
-  category: 'breakfast' | 'lunch' | 'dinner';
+  category: MealCategory;
   quantity: number;
   food_name: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
 };
-
-export type DailyMenu = {
-  date: string;
-  items: MenuItem[];
-  totals: {
-    calories: number;
-    protein: number;
-    carbs: number;
-    fat: number;
-  };
-};
-
-export type DailyInsight = {
-  date: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-};
-
+export type DailyMenu = { date: string; items: MenuItem[]; totals: Nutrition };
 export type Insights = {
-  start_date: string;
-  end_date: string;
   logged_days: number;
   average_calories: number;
   average_protein: number;
   average_carbs: number;
   average_fat: number;
-  days: DailyInsight[];
+  days: (Nutrition & { date: string })[];
 };
-
-export type User = {
-  id: number;
-  email: string;
+export type Goals = {
   calorie_goal: number;
   protein_goal: number;
   carbs_goal: number;
   fat_goal: number;
 };
+export type User = Goals & { id: number; email: string };
+export type Photo = { uri: string; name: string };
 
-export type Food = {
-  id: number;
-  name: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  serving_size_grams: number;
-};
+let token: string | null = null;
+let onSessionExpired = () => {};
 
-export async function login(email: string, password: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: `username=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`,
-  });
-
-  if (!response.ok) {
-    throw new Error('Invalid email or password');
-  }
-
-  const data: { access_token: string } = await response.json();
-  return data.access_token;
+/** App.tsx uses this to show the sign-in screen when the server ends the session. */
+export function setSessionExpiredHandler(handler: () => void) {
+  onSessionExpired = handler;
 }
 
-export async function register(email: string, password: string): Promise<User> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
+/** Every call to the server goes through here. It throws an Error with a readable message. */
+async function request<T>(method: string, path: string, body?: object): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
-  if (!response.ok) {
-    if (response.status === 409) {
-      throw new Error('That email is already registered');
-    }
-    throw new Error('Unable to create account');
+  let response: Response;
+  try {
+    response = await fetch(API_URL + path, {
+      method,
+      headers,
+      body: body instanceof FormData ? body : body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Check your connection and try again.');
   }
+  if (response.ok) return response.json();
 
-  return response.json();
+  if (response.status === 401 && token) {
+    await signOut();
+    onSessionExpired();
+  }
+  const answer = await response.json().catch(() => null);
+  if (typeof answer?.detail === 'string') throw new Error(answer.detail);
+  throw new Error(
+    response.status === 422
+      ? 'The server did not accept these values. Check them and try again.'
+      : 'Something went wrong. Please try again.',
+  );
 }
 
-export async function getCurrentUser(token: string): Promise<User> {
-  const response = await fetch(`${API_BASE_URL}/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Session expired');
-  }
-
-  return response.json();
+// Account
+export async function signIn(email: string, password: string): Promise<User> {
+  const form = new FormData();
+  form.append('username', email);
+  form.append('password', password);
+  const answer = await request<{ access_token: string }>('POST', '/auth/login', form);
+  token = answer.access_token;
+  await AsyncStorage.setItem(TOKEN_KEY, token);
+  return getUser();
 }
 
-export async function updateGoals(token: string, goals: Omit<User, 'id' | 'email'>): Promise<User> {
-  const response = await fetch(`${API_BASE_URL}/auth/goals`, {
-    method: 'PATCH',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(goals),
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to save goals');
-  }
-
-  return response.json();
+export async function signUp(email: string, password: string): Promise<User> {
+  await request('POST', '/auth/register', { email, password });
+  return signIn(email, password);
 }
 
-export async function getDailyMenu(token: string, date: string): Promise<DailyMenu> {
-  const response = await fetch(`${API_BASE_URL}/menu?date=${encodeURIComponent(date)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to load today\'s menu');
-  }
-
-  return response.json();
+/** Sign in with the token saved on this phone, if there is one. */
+export async function restoreSession(): Promise<User | null> {
+  token = await AsyncStorage.getItem(TOKEN_KEY);
+  return token ? getUser() : null;
 }
 
-export async function getInsights(token: string): Promise<Insights> {
-  const response = await fetch(`${API_BASE_URL}/insights`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to load insights');
-  }
-
-  return response.json();
+export async function signOut() {
+  token = null;
+  await AsyncStorage.removeItem(TOKEN_KEY);
 }
 
-export async function createManualFood(
-  token: string,
-  food: Omit<Food, 'id'>,
-): Promise<Food> {
-  const response = await fetch(`${API_BASE_URL}/foods/manual`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(food),
-  });
+const getUser = () => request<User>('GET', '/auth/me');
+export const saveGoals = (goals: Goals) => request<User>('PATCH', '/auth/goals', goals);
 
-  if (!response.ok) {
-    throw new Error('Unable to save food');
-  }
+// Saved foods
+export const searchFoods = (name: string) =>
+  request<Food[]>('GET', `/foods/search?name=${encodeURIComponent(name)}`);
+export const createFood = (food: FoodValues) => request<Food>('POST', '/foods/manual', food);
+export const createFoodWithAi = (description: string) =>
+  request<Food>('POST', '/foods/from-description', { description });
+export const updateFood = (id: number, food: FoodValues) =>
+  request<Food>('PUT', `/foods/${id}`, food);
+export const deleteFood = (id: number) => request('DELETE', `/foods/${id}`);
 
-  return response.json();
+// Meals
+export const getMenu = (date: string) => request<DailyMenu>('GET', `/menu?date=${date}`);
+export const logFood = (date: string, category: MealCategory, foodId: number) =>
+  request('POST', '/menu/items', { date, category, food_id: foodId, quantity: 1 });
+export const updateMenuItem = (id: number, quantity: number) =>
+  request('PATCH', `/menu/items/${id}`, { quantity });
+export const deleteMenuItem = (id: number) => request('DELETE', `/menu/items/${id}`);
+
+export async function logPhoto(date: string, category: MealCategory, photo: Photo) {
+  const file = await fetch(photo.uri).then((response) => response.blob());
+  const form = new FormData();
+  form.append('image', file, photo.name);
+  return request('POST', `/menu/from-image?date=${date}&category=${category}`, form);
 }
 
-export async function updateFood(token: string, food: Food): Promise<Food> {
-  const response = await fetch(`${API_BASE_URL}/foods/${food.id}`, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(food),
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to update food');
-  }
-
-  return response.json();
-}
-
-export async function deleteFood(token: string, foodId: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/foods/${foodId}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to delete food');
-  }
-}
-
-export async function addImageMealToToday(
-  token: string,
-  date: string,
-  imageUri: string,
-  imageName: string,
-  imageType = 'image/jpeg',
-  category: MealCategory = 'lunch',
-): Promise<DailyMenu> {
-  const imageResponse = await fetch(imageUri);
-  if (!imageResponse.ok) {
-    throw new Error('Unable to read selected image');
-  }
-
-  const imageBlob = await imageResponse.blob();
-  const formData = new FormData();
-  formData.append('image', imageBlob, imageName);
-
-  const response = await fetch(`${API_BASE_URL}/menu/from-image?date=${encodeURIComponent(date)}&category=${encodeURIComponent(category)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    body: formData,
-  });
-
-  if (!response.ok) {
-    throw new Error(await getApiError(response, 'Unable to save photo meal'));
-  }
-
-  const result = await response.json();
-  return {
-    date: result.date,
-    items: result.items,
-    totals: result.totals,
-  };
-}
-
-export async function createFoodFromDescription(
-  token: string,
-  description: string,
-): Promise<Food> {
-  const response = await fetch(`${API_BASE_URL}/foods/from-description`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ description }),
-  });
-
-  if (!response.ok) {
-    throw new Error(await getApiError(response, 'Unable to save food from description'));
-  }
-
-  return response.json();
-}
-
-export async function searchFoods(token: string, name: string): Promise<Food[]> {
-  const response = await fetch(`${API_BASE_URL}/foods/search?name=${encodeURIComponent(name)}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to search foods');
-  }
-
-  const foods: Food[] = await response.json();
-  return foods.slice(0, 10);
-}
-
-export async function addMenuItem(
-  token: string,
-  date: string,
-  foodId: number,
-  quantity: number,
-  category: MealCategory,
-): Promise<MenuItem> {
-  const response = await fetch(`${API_BASE_URL}/menu/items`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ date, food_id: foodId, quantity, category }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to add food to today');
-  }
-
-  return response.json();
-}
-
-export async function updateMenuItem(
-  token: string,
-  itemId: number,
-  quantity: number,
-): Promise<MenuItem> {
-  const response = await fetch(`${API_BASE_URL}/menu/items/${itemId}`, {
-    method: 'PATCH',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ quantity }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to update meal item');
-  }
-
-  return response.json();
-}
-
-export async function deleteMenuItem(token: string, itemId: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/menu/items/${itemId}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to remove food from today');
-  }
-}
+export const getInsights = (endDate: string) =>
+  request<Insights>('GET', `/insights?end_date=${endDate}`);

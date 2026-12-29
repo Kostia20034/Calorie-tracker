@@ -41,6 +41,7 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
 
   docker:
     runs-on: ubuntu-latest
