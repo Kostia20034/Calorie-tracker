@@ -1,29 +1,18 @@
-import json
+import base64
 
-from google import genai
-from google.genai import types
+from pydantic import ValidationError
 
-from app.core.config import settings
+from app.ai.client import ask_ai
 from app.schemas.image_meal import DetectedFoodResponse
 
-
-def analyze_food_image(image_bytes: bytes, content_type: str) -> DetectedFoodResponse:
-    if not settings.gemini_api_key:
-        raise ValueError("GEMINI_API_KEY is not configured")
-
-    try:
-        client = genai.Client(api_key=settings.gemini_api_key)
-    except Exception as exc:
-        raise ValueError(
-            "Gemini is unavailable. Check the Gemini configuration."
-        ) from exc
-    prompt = """Analyze this food photo. For each distinct food item visible, provide:
+PROMPT = """Analyze this food photo. For each distinct food item visible, provide:
 - name: the food item's name
 - quantity: numeric count of items or numeric number of portions; use 1 for a shared dish portion
 - portion_description: short description such as "3 medium bananas" or "1 plate of rice"
 - estimated_calories: approximate calories for the visible amount
 - protein_g, carbs_g, fat_g: approximate macros in grams for the visible amount
 
+If there is no food in the photo, return an empty items list.
 Return ONLY valid JSON in this exact format:
 {
   "items": [
@@ -40,21 +29,17 @@ Return ONLY valid JSON in this exact format:
   "total_calories": number
 }"""
 
-    try:
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=[
-                types.Part.from_bytes(data=image_bytes, mime_type=content_type),
-                prompt,
-            ],
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
-        )
-    except Exception as exc:
-        raise ValueError(
-            "Gemini could not analyze this image. Try again shortly."
-        ) from exc
 
+def analyze_food_image(image_bytes: bytes, content_type: str) -> DetectedFoodResponse:
+    """Ask the AI which foods are in the photo."""
+    photo = base64.b64encode(image_bytes).decode()
+    answer = ask_ai(
+        [
+            {"type": "text", "text": PROMPT},
+            {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{photo}"}},
+        ]
+    )
     try:
-        return DetectedFoodResponse.model_validate(json.loads(response.text))
-    except (AttributeError, json.JSONDecodeError, TypeError, ValueError) as exc:
-        raise ValueError("Gemini returned an invalid food analysis") from exc
+        return DetectedFoodResponse.model_validate(answer)
+    except ValidationError as error:
+        raise ValueError("The AI could not read this photo. Try another one.") from error
