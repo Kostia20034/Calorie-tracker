@@ -1,10 +1,13 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-pytest
-requests
-PyJWT
-pwdlib[argon2]
-boto3
-python-multipart
-python-dotenv
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+sqlalchemy==2.0.52
+requests==2.34.2
+PyJWT==2.13.0
+pwdlib[argon2]==0.3.1
+boto3==1.43.89
+python-multipart==0.0.32
+python-dotenv==1.2.3
+
+# Tests
+pytest==9.1.1
+httpx2==2.12.0
