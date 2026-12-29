@@ -33,7 +33,7 @@ def saveFile(fileBytes: bytes, fileName: str, content_type: str):
     key = f"{uuid.uuid4()}.{extention}"
 
     try:
-        get_s3_client.put_object(
+        get_s3_client().put_object(
             Bucket=settings.aws_s3_bucket,
             Key=key,
             Body=fileBytes,
@@ -45,7 +45,7 @@ def saveFile(fileBytes: bytes, fileName: str, content_type: str):
 
 
 def getImage(key: str) -> dict:
-    response = get_s3_client.get_object(
+    response = get_s3_client().get_object(
         Key=key,
         Bucket=settings.aws_s3_bucket,
     )
