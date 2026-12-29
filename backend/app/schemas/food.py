@@ -1,36 +1,24 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class FoodDescriptionRequest(BaseModel):
-    description: str
+    description: str = Field(min_length=1)
 
 
-class FoodManualEntryRequest(BaseModel):
-    name: str
-    calories: float
-    protein: float
-    carbs: float
-    fat: float
-    serving_size_grams: float
+class FoodValues(BaseModel):
+    """A food's name and the values for one serving."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1)
+    calories: float = Field(ge=0)
+    protein: float = Field(ge=0)
+    carbs: float = Field(ge=0)
+    fat: float = Field(ge=0)
+    serving_size_grams: float = Field(gt=0)
 
 
-class FoodUpdateRequest(BaseModel):
-    name: str
-    calories: float
-    protein: float
-    carbs: float
-    fat: float
-    serving_size_grams: float
+class FoodResponse(FoodValues):
+    model_config = ConfigDict(from_attributes=True)
 
-
-class FoodResponse(BaseModel):
     id: int
-    name: str
-    calories: float
-    protein: float
-    fat: float
-    carbs: float
-    serving_size_grams: float
-
-    class Config:
-        from_attributes = True  # lets Pydantic read straight from your SQLAlchemy model

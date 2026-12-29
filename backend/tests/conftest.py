@@ -45,12 +45,20 @@ def client(db_session):
     app.dependency_overrides.clear()
 
 
+def sign_up(client, email):
+    """Create an account, sign in, and return the header that proves who it is."""
+    client.post("/v1/api/auth/register", json={"email": email, "password": "password123"})
+    login = client.post(
+        "/v1/api/auth/login", data={"username": email, "password": "password123"}
+    )
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
 @pytest.fixture
 def auth_headers(client):
-    credentials = {"email": "test@example.com", "password": "password123"}
-    client.post("/v1/api/auth/register", json=credentials)
-    login_response = client.post(
-        "/v1/api/auth/login",
-        data={"username": credentials["email"], "password": credentials["password"]},
-    )
-    return {"Authorization": f"Bearer {login_response.json()['access_token']}"}
+    return sign_up(client, "test@example.com")
+
+
+@pytest.fixture
+def other_user_headers(client):
+    return sign_up(client, "someone-else@example.com")

@@ -1,5 +1,6 @@
 import pytest
 
+from app.models.meal import MealItem
 from app.schemas.image_meal import DetectedFoodResponse
 
 DAY = "2026-09-07"
@@ -40,12 +41,14 @@ def send_photo(client, auth_headers):
     return client.post(
         "/v1/api/menu/from-image",
         headers=auth_headers,
-        params={"date": DAY},
+        params={"date": DAY, "category": "lunch"},
         files={"image": ("meal.jpg", b"fake-image", "image/jpeg")},
     )
 
 
-def test_photo_adds_the_detected_food(client, auth_headers, monkeypatch, uploads):
+def test_photo_adds_the_detected_food(
+    client, auth_headers, db_session, monkeypatch, uploads
+):
     ai_answers(monkeypatch, [BANANAS])
 
     response = send_photo(client, auth_headers)
@@ -55,7 +58,7 @@ def test_photo_adds_the_detected_food(client, auth_headers, monkeypatch, uploads
     assert body["items"][0]["food_name"] == "Banana"
     assert body["items"][0]["quantity"] == 3
     assert body["items"][0]["calories"] == 315
-    assert body["image_key"] == "meal-image-key"
+    assert db_session.query(MealItem).one().photo_key == "meal-image-key"
     assert uploads == ["meal.jpg"]
 
 
@@ -77,7 +80,7 @@ def test_photo_keeps_meals_logged_earlier_that_day(
     client.post(
         "/v1/api/menu/items",
         headers=auth_headers,
-        json={"date": DAY, "food_id": food["id"], "quantity": 1},
+        json={"date": DAY, "food_id": food["id"], "quantity": 1, "category": "breakfast"},
     )
     ai_answers(monkeypatch, [BANANAS])
 
@@ -118,7 +121,7 @@ def test_photo_upload_rejects_other_files(client, auth_headers):
     response = client.post(
         "/v1/api/menu/from-image",
         headers=auth_headers,
-        params={"date": DAY},
+        params={"date": DAY, "category": "lunch"},
         files={"image": ("notes.txt", b"not-an-image", "text/plain")},
     )
 

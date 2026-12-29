@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.meal import MealCategory
 
@@ -9,7 +9,7 @@ class MenuItemCreate(BaseModel):
     date: date
     food_id: int
     quantity: float = Field(gt=0)
-    category: MealCategory | None = None
+    category: MealCategory
 
 
 class MenuItemUpdate(BaseModel):
@@ -17,9 +17,9 @@ class MenuItemUpdate(BaseModel):
 
 
 class MenuItemResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
-    meal_id: int
-    food_id: int
     category: MealCategory
     quantity: float
     food_name: str
@@ -27,9 +27,6 @@ class MenuItemResponse(BaseModel):
     protein: float
     carbs: float
     fat: float
-
-    class Config:
-        from_attributes = True
 
 
 class MenuTotals(BaseModel):
@@ -40,7 +37,6 @@ class MenuTotals(BaseModel):
 
 
 class MenuResponse(BaseModel):
-    meal_id: int | None
     date: date
     items: list[MenuItemResponse]
     totals: MenuTotals

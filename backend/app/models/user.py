@@ -1,5 +1,4 @@
 from sqlalchemy import Column, DateTime, Float, Integer, String
-from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.db.session import Base
@@ -16,5 +15,3 @@ class User(Base):
     protein_goal = Column(Float, nullable=False, default=120)
     carbs_goal = Column(Float, nullable=False, default=250)
     fat_goal = Column(Float, nullable=False, default=65)
-
-    meals = relationship("Meal", back_populates="user")

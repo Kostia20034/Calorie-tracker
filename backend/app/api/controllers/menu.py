@@ -13,7 +13,6 @@ from app.schemas.menu import (
     MenuItemUpdate,
     MenuResponse,
 )
-from app.schemas.image_meal import ImageMealResponse
 from app.services.menu_service import (
     add_food_to_menu,
     delete_menu_item,
@@ -26,10 +25,10 @@ from app.services.image_meal_service import NoFoodFoundError, add_image_meal_to_
 router = APIRouter(prefix="/menu", tags=["menu"])
 
 
-@router.post("/from-image", response_model=ImageMealResponse, status_code=201)
+@router.post("/from-image", response_model=MenuResponse, status_code=201)
 def add_image_menu(
     date: date,
-    category: MealCategory | None = None,
+    category: MealCategory,
     image: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
