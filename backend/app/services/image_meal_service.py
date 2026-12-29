@@ -3,10 +3,17 @@ from datetime import date, datetime
 from sqlalchemy.orm import Session
 
 from app.ai.food_image_ai import analyze_food_image
-from app.models.meal import Food, Meal, MealImage, MealItem, MealCategory
-from app.schemas.image_meal import DetectedFoodResponse
+from app.models.meal import Food, MealCategory, MealImage, MealItem
+from app.services.menu_service import (
+    get_daily_menu,
+    get_meal_category,
+    get_or_create_meal,
+)
 from app.storage.s3 import saveFile
-from app.services.menu_service import get_meal_category
+
+
+class NoFoodFoundError(Exception):
+    """The AI answered, but it did not see any food in the photo."""
 
 
 def add_image_meal_to_menu(
@@ -18,68 +25,40 @@ def add_image_meal_to_menu(
     content_type: str,
     category: MealCategory | None = None,
 ) -> dict:
-    image_key = saveFile(image_bytes, file_name, content_type)
-    analysis: DetectedFoodResponse = analyze_food_image(image_bytes, content_type)
+    # Ask the AI first, so a photo that cannot be used is never stored in S3.
+    analysis = analyze_food_image(image_bytes, content_type)
+    if not analysis.items:
+        raise NoFoodFoundError("No food found in this photo. Try another one.")
 
-    meal = (
-        db.query(Meal)
-        .filter(Meal.user_id == user_id, Meal.meal_date == meal_date)
-        .first()
-    )
-    if not meal:
-        meal = Meal(user_id=user_id, meal_date=meal_date)
-        db.add(meal)
-        db.flush()
-    meal.image_key = image_key
-    image = MealImage(meal_id=meal.id, s3_key=image_key)
-    db.add(image)
-    db.flush()
-    selected_category = category or get_meal_category(datetime.now().time())
-    created_items = []
+    image_key = saveFile(image_bytes, file_name, content_type)
+
+    meal = get_or_create_meal(db, user_id, meal_date)
+    db.add(MealImage(meal_id=meal.id, s3_key=image_key))
+    category = category or get_meal_category(datetime.now().time())
 
     for detected in analysis.items:
-        calories_per_quantity = detected.estimated_calories / detected.quantity
-        protein_per_quantity = detected.protein_g / detected.quantity
-        carbs_per_quantity = detected.carbs_g / detected.quantity
-        fat_per_quantity = detected.fat_g / detected.quantity
+        # The AI gives values for the whole portion. Food keeps them for one piece.
         food = Food(
             name=detected.name,
-            calories=calories_per_quantity,
-            protein=protein_per_quantity,
-            carbs=carbs_per_quantity,
-            fat=fat_per_quantity,
+            calories=detected.estimated_calories / detected.quantity,
+            protein=detected.protein_g / detected.quantity,
+            carbs=detected.carbs_g / detected.quantity,
+            fat=detected.fat_g / detected.quantity,
             serving_size_grams=1,
         )
-        db.add(food)
-        db.flush()
-        item = MealItem(
-            meal_id=meal.id,
-            food_id=food.id,
-            category=selected_category,
-            quantity=detected.quantity,
-            food_name=detected.name,
-            calories=detected.estimated_calories,
-            protein=detected.protein_g,
-            carbs=detected.carbs_g,
-            fat=detected.fat_g,
+        db.add(
+            MealItem(
+                meal_id=meal.id,
+                food=food,
+                category=category,
+                quantity=detected.quantity,
+                food_name=detected.name,
+                calories=detected.estimated_calories,
+                protein=detected.protein_g,
+                carbs=detected.carbs_g,
+                fat=detected.fat_g,
+            )
         )
-        db.add(item)
-        created_items.append(item)
 
     db.commit()
-    db.refresh(image)
-    for item in created_items:
-        db.refresh(item)
-    return {
-        "image_id": image.id,
-        "image_key": image.s3_key,
-        "meal_id": meal.id,
-        "date": meal_date,
-        "items": created_items,
-        "totals": {
-            "calories": sum(item.calories for item in created_items),
-            "protein": sum(item.protein for item in created_items),
-            "carbs": sum(item.carbs for item in created_items),
-            "fat": sum(item.fat for item in created_items),
-        },
-    }
+    return {**get_daily_menu(db, user_id, meal_date), "image_key": image_key}

@@ -40,9 +40,8 @@ class Meal(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     meal_date = Column(Date, nullable=False, default=date.today)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    image_key = Column(String, nullable=True)
 
-    items = relationship("MealItem", back_populates="meal")
+    items = relationship("MealItem", back_populates="meal", order_by="MealItem.id")
     images = relationship("MealImage", back_populates="meal")
     user =  relationship("User", back_populates="meals")
 

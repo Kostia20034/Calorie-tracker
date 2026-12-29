@@ -20,14 +20,14 @@ from app.services.menu_service import (
     get_daily_menu,
     update_menu_item,
 )
-from app.services.image_meal_service import add_image_meal_to_menu
+from app.services.image_meal_service import NoFoodFoundError, add_image_meal_to_menu
 
 
 router = APIRouter(prefix="/menu", tags=["menu"])
 
 
 @router.post("/from-image", response_model=ImageMealResponse, status_code=201)
-async def add_image_menu(
+def add_image_menu(
     date: date,
     category: MealCategory | None = None,
     image: UploadFile = File(...),
@@ -37,7 +37,7 @@ async def add_image_menu(
     if not image.content_type or not image.content_type.startswith("image/"):
         raise HTTPException(status_code=415, detail="Uploaded file must be an image")
 
-    image_bytes = await image.read()
+    image_bytes = image.file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Uploaded image is empty")
 
@@ -51,6 +51,8 @@ async def add_image_menu(
             content_type=image.content_type,
             category=category,
         )
+    except NoFoodFoundError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

@@ -1,8 +1,6 @@
-from datetime import date
-
 from pydantic import BaseModel, Field
 
-from app.schemas.menu import MenuItemResponse, MenuTotals
+from app.schemas.menu import MenuResponse
 
 
 class DetectedFood(BaseModel):
@@ -20,10 +18,7 @@ class DetectedFoodResponse(BaseModel):
     total_calories: float = Field(ge=0)
 
 
-class ImageMealResponse(BaseModel):
-    image_id: int
+class ImageMealResponse(MenuResponse):
+    """The whole day after the photo was added, plus where the photo is stored."""
+
     image_key: str
-    meal_id: int
-    date: date
-    items: list[MenuItemResponse]
-    totals: MenuTotals

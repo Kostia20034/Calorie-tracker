@@ -13,6 +13,19 @@ def get_meal_category(logged_at: time) -> MealCategory:
     return MealCategory.DINNER
 
 
+def get_or_create_meal(db: Session, user_id: int, meal_date: date) -> Meal:
+    meal = (
+        db.query(Meal)
+        .filter(Meal.user_id == user_id, Meal.meal_date == meal_date)
+        .first()
+    )
+    if not meal:
+        meal = Meal(user_id=user_id, meal_date=meal_date)
+        db.add(meal)
+        db.flush()
+    return meal
+
+
 def add_food_to_menu(
     db: Session,
     user_id: int,
@@ -25,15 +38,7 @@ def add_food_to_menu(
     if not food:
         return None
 
-    meal = (
-        db.query(Meal)
-        .filter(Meal.user_id == user_id, Meal.meal_date == meal_date)
-        .first()
-    )
-    if not meal:
-        meal = Meal(user_id=user_id, meal_date=meal_date)
-        db.add(meal)
-        db.flush()
+    meal = get_or_create_meal(db, user_id, meal_date)
 
     item = MealItem(
         meal_id=meal.id,
