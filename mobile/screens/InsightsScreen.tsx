@@ -30,7 +30,7 @@ export default function InsightsScreen() {
       <Text style={styles.title}>Last 7 days</Text>
       <View style={styles.hero}>
         <Text style={styles.heroNumber}>{Math.round(insights.average_calories).toLocaleString()}<Text style={styles.heroUnit}> kcal a day</Text></Text>
-        <Text style={styles.heroText}>Average of the {insights.logged_days} days with food logged</Text>
+        <Text style={styles.heroText}>Average of the days you logged ({insights.logged_days} of 7)</Text>
       </View>
       <View style={styles.row}>
         {averages.map(({ label, value }) => (
