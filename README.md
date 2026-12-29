@@ -2,6 +2,8 @@
 
 Log what you eat by typing it in, describing it ("two eggs and toast") or taking a photo. AI estimates the calories, protein, carbs and fat. It runs in the browser and on a phone from one link.
 
+**Try it: [calorie-tracker-production-0f3f599a.up.railway.app](https://calorie-tracker-production-0f3f599a.up.railway.app)** (the first open can take a few seconds)
+
 > AI estimates are approximate. This is not medical or dietary advice.
 
 ## How it works
