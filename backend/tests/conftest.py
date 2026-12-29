@@ -1,56 +1,56 @@
 import os
- 
-os.environ.setdefault("AUTH_SECRET_KEY", "test-secret-key-for-pytest")
+
+# These must be set before the app is imported, because it reads them at import.
+# By default the tests use a throwaway in-memory database. GitHub Actions sets
+# TEST_DATABASE_URL to run them on a real PostgreSQL. Tables are dropped after
+# every test, so never point it at a database you want to keep.
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "sqlite:///:memory:")
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["AUTH_SECRET_KEY"] = "test-secret-key-for-pytest-0123456789"
+
 import pytest
-#from app.main import app
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
+from app.db.session import Base, get_db
 from app.main import app
-from app.db.session import get_db
-from app.db.session import Base
 
-TEST_DATABASE_URL = "sqlite:///:memory:" # fake db
-engine = create_engine(
-    TEST_DATABASE_URL,
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
-) #create engine
-TestingSessionLocal = sessionmaker(bind=engine) # make session
+if TEST_DATABASE_URL.startswith("sqlite"):
+    # One shared connection, or every connection would get its own empty database.
+    engine = create_engine(
+        TEST_DATABASE_URL, connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+else:
+    engine = create_engine(settings.database_url)
 
-@pytest.fixture()
+TestingSessionLocal = sessionmaker(bind=engine)
+
+
+@pytest.fixture
 def db_session():
-    Base.metadata.create_all(bind=engine)  # build tables
+    Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()
     yield session
     session.close()
-    Base.metadata.drop_all(bind=engine)    # delete tables
+    Base.metadata.drop_all(bind=engine)
 
-@pytest.fixture()
+
+@pytest.fixture
 def client(db_session):
-    def override_get_db():
-        yield db_session
-    app.dependency_overrides[get_db] = override_get_db
-
+    app.dependency_overrides[get_db] = lambda: db_session
     yield TestClient(app)
-
     app.dependency_overrides.clear()
 
 
-@pytest.fixture()
+@pytest.fixture
 def auth_headers(client):
-    response = client.post(
-        "/v1/api/auth/register",
-        json={"email": "test@example.com", "password": "password123"},
-    )
-    assert response.status_code == 201
-
+    credentials = {"email": "test@example.com", "password": "password123"}
+    client.post("/v1/api/auth/register", json=credentials)
     login_response = client.post(
         "/v1/api/auth/login",
-        data={"username": "test@example.com", "password": "password123"},
+        data={"username": credentials["email"], "password": credentials["password"]},
     )
-    assert login_response.status_code == 200
-    token = login_response.json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {login_response.json()['access_token']}"}

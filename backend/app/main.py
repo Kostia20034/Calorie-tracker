@@ -8,7 +8,6 @@ from app.api.controllers.auth import router as auth_router
 from app.api.controllers.foods import router as food_router
 from app.api.controllers.menu import router as menu_router
 from app.api.controllers.insights import router as insights_router
-from app.core.config import settings
 from app.db.session import Base, engine
 from app.models import meal, user
 
@@ -26,25 +25,6 @@ app.add_middleware(
 )
 
 Base.metadata.create_all(bind=engine)  # create tables
-
-if settings.database_url.startswith("sqlite"):
-    from sqlalchemy import inspect, text
-
-    user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
-    goal_columns = {
-        "calorie_goal": "FLOAT NOT NULL DEFAULT 2000",
-        "protein_goal": "FLOAT NOT NULL DEFAULT 120",
-        "carbs_goal": "FLOAT NOT NULL DEFAULT 250",
-        "fat_goal": "FLOAT NOT NULL DEFAULT 65",
-    }
-    with engine.begin() as connection:
-        for column_name, column_definition in goal_columns.items():
-            if column_name not in user_columns:
-                connection.execute(
-                    text(
-                        f"ALTER TABLE users ADD COLUMN {column_name} {column_definition}"
-                    )
-                )
 
 app.include_router(food_router, prefix="/v1/api")
 app.include_router(auth_router, prefix="/v1/api")
