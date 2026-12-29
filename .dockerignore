@@ -1,0 +1,12 @@
+# Only the source code goes into the image: no secrets, local data or leftovers
+.git
+**/.env
+**/*.db
+**/.venv
+**/venv
+**/node_modules
+**/__pycache__
+**/dist
+**/.expo
+backend/web
+backend/app/testPictures

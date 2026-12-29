@@ -31,3 +31,14 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t calorie-tracker .
+      - name: Start it and check that both the app and the API answer
+        run: |
+          docker run -d -p 8000:8000 -e AUTH_SECRET_KEY=only-for-this-check-0123456789abcdef calorie-tracker
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8000/ | grep "Calorie Tracker"
+          curl --fail --silent --show-error http://localhost:8000/openapi.json | grep "/v1/api/menu"
