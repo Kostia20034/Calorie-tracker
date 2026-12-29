@@ -12,3 +12,12 @@ node_modules/
 
 .venv/
 .claude/
+.pytest_cache/
+
+# The built website (npm run build)
+backend/web/
+
+# Working notes for AI tools
+CLAUDE.md
+AGENTS.md
+TASKS.md

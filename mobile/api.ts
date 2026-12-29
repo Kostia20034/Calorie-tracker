@@ -1,6 +1,6 @@
-import { Platform } from 'react-native';
-
-const API_BASE_URL = `${Platform.OS === 'web' ? 'http://localhost:8001' : 'http://10.0.0.4:8001'}/v1/api`;
+// Hosted, the app and the API share one address, so this stays empty.
+// For local development it is set in .env.development.
+const API_BASE_URL = `${process.env.EXPO_PUBLIC_API_URL ?? ''}/v1/api`;
 
 async function getApiError(response: Response, fallback: string): Promise<string> {
   try {
